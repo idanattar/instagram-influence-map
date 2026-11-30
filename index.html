@@ -1,0 +1,746 @@
+<!doctype html>
+<html lang="he">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>body{margin:0}[hidden]{display:none!important}</style>
+<title>מעגלי השפעה</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&family=Rubik:wght@500;700&display=swap">
+<style>
+/* Layout: the map sits centered inside a camera-icon frame; controls in a bar under it, details in drawers below. One dark world, on purpose. */
+:root {
+  color-scheme: dark;
+  --ink: #0c1124;        /* page ground */
+  --ink-2: #141a33;      /* rail and cards */
+  --line: #2a3256;       /* hairlines */
+  --text: #e8ebf7;
+  --muted: #8d95b8;
+  --il: #6ea8ff;         /* Israel highlight */
+  --il-core: #ffffff;
+  --top: #f3b860;        /* world top 20 */
+  --font-display: "Rubik", "Heebo", system-ui, sans-serif;
+  --font-body: "Heebo", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+html, body { background: var(--ink); color: var(--text); }
+body { font-family: var(--font-body); font-size: 15px; line-height: 1.5; }
+.wrap {
+  position: relative;
+  max-width: 1100px; margin: 0 auto;
+  padding-block: 44px 52px;
+  padding-left: max(28px, env(safe-area-inset-left, 0px));
+  padding-right: max(28px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 22px;
+}
+/* faint camera body around the whole page: rounded frame plus a flash dot */
+.wrap::before {
+  content: ""; position: absolute; inset: 10px 8px; pointer-events: none;
+  border-radius: clamp(36px, 7vw, 90px); padding: 3px;
+  background: linear-gradient(45deg, #6a3cff, #be46ff 50%, #ff5fa8);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  opacity: .28;
+}
+.wrap::after {
+  content: ""; position: absolute; pointer-events: none;
+  top: clamp(30px, 4.5vw, 56px); right: clamp(30px, 4.5vw, 56px);
+  width: clamp(14px, 2.2vw, 26px); aspect-ratio: 1; border-radius: 50%;
+  background: linear-gradient(45deg, #be46ff, #ff5fa8); opacity: .3;
+  animation: flash 4.5s ease-in-out infinite;
+}
+@keyframes flash {
+  0%, 100% { opacity: .18; box-shadow: 0 0 0 rgba(255, 95, 168, 0); }
+  50% { opacity: .75; box-shadow: 0 0 18px rgba(255, 95, 168, .55); }
+}
+header { padding-inline: clamp(24px, 6vw, 60px); }
+header { text-align: center; }
+header h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(30px, 5vw, 46px); margin: 0; letter-spacing: -.01em; text-wrap: balance; }
+header p { margin: 6px auto 0; color: var(--muted); max-width: 64ch; }
+.stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 26px; margin-top: 14px; font-variant-numeric: tabular-nums; }
+.stats b { font-family: var(--font-display); font-weight: 500; font-size: 22px; display: block; color: var(--text); }
+.stats span { color: var(--muted); font-size: 13px; }
+.stats .il b { color: var(--il); }
+.stats .top b { color: var(--top); }
+
+.stage { position: relative; min-width: 0; }
+#canvas-host { width: 100%; max-width: 880px; min-height: 320px; margin-inline: auto; position: relative; }
+.controls { display: grid; gap: 12px; justify-items: center; }
+.bar { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px 12px; width: 100%; }
+.bar .search { flex: 1 1 240px; max-width: 340px; }
+.bar .sel { width: auto; flex: 0 1 230px; min-width: 0; }
+.sep { width: 1px; height: 22px; background: var(--line); }
+.hint.center { text-align: center; margin: 0; }
+.drawers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px; align-items: start; }
+.drawer summary {
+  font-family: var(--font-display); font-weight: 500; font-size: 15px; cursor: pointer; list-style: none;
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+}
+.drawer summary::-webkit-details-marker { display: none; }
+.drawer summary::after { content: "▾"; color: var(--muted); transition: transform .2s; }
+.drawer[open] summary::after { transform: rotate(180deg); }
+.drawer[open] summary { margin-bottom: 10px; }
+.drawer summary:focus-visible { outline: 2px solid var(--il); outline-offset: 3px; border-radius: 4px; }
+#canvas-host canvas { display: block; }
+.status { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); text-align: center; padding: 20px; }
+.tip {
+  position: absolute; pointer-events: none; z-index: 2;
+  background: var(--ink-2); border: 1px solid var(--line); border-radius: 10px;
+  padding: 9px 12px; min-width: 180px; max-width: 260px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.45); font-size: 13px; line-height: 1.4;
+}
+.tip .n { font-weight: 700; font-size: 15px; overflow-wrap: anywhere; }
+.tip .u { color: var(--muted); direction: ltr; text-align: right; }
+.tip .row { display: flex; justify-content: space-between; gap: 12px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.tip .row span:first-child { color: var(--muted); }
+.tip.pinned { pointer-events: auto; border-color: rgba(190, 70, 255, .7); }
+.tip .go { display: block; margin-top: 8px; color: #ff8fd0; text-decoration: none; font-weight: 500; }
+.tip .go:hover, .tip .go:focus-visible { text-decoration: underline; }
+.tip .hint2 { margin-top: 6px; color: var(--muted); font-size: 12px; }
+.tip .x { position: absolute; top: 4px; left: 6px; background: none; border: 0; color: var(--muted); font-size: 16px; cursor: pointer; line-height: 1; padding: 2px 4px; }
+.tip .flag { display: inline-block; margin-top: 6px; padding: 1px 8px; border-radius: 999px; font-size: 12px; border: 1px solid currentColor; }
+
+.rail { display: grid; gap: 16px; min-width: 0; }
+.panel { background: var(--ink-2); border: 1px solid var(--line); border-radius: 12px; padding: 14px; min-width: 0; }
+.panel h2 { font-family: var(--font-display); font-weight: 500; font-size: 15px; margin: 0 0 10px; letter-spacing: .01em; }
+.toggles { display: flex; flex-wrap: wrap; gap: 8px; }
+.tg {
+  font: inherit; font-size: 13px; color: var(--text); background: transparent; cursor: pointer;
+  border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; display: inline-flex; align-items: center; gap: 7px;
+}
+.tg i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.tg[aria-pressed="false"] { color: var(--muted); }
+.tg[aria-pressed="false"] i { opacity: .3; }
+.tg[aria-pressed="true"] { border-color: var(--muted); background: rgba(255,255,255,.04); }
+.tg:focus-visible, .cat:focus-visible, .ilrow:focus-visible { outline: 2px solid var(--il); outline-offset: 2px; }
+
+.panel .h2b { margin-top: 14px; }
+.cats { display: grid; gap: 2px; }
+.cat {
+  font: inherit; font-size: 13px; color: var(--text); background: transparent; border: 0; cursor: pointer; text-align: right;
+  display: grid; grid-template-columns: 12px minmax(0,1fr) auto auto; gap: 8px; align-items: center; padding: 5px 6px; border-radius: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.cat:hover { background: rgba(255,255,255,.05); }
+.cat[aria-pressed="true"] { background: rgba(255,255,255,.09); }
+.cat i { width: 10px; height: 10px; border-radius: 3px; }
+.cat .w { color: var(--muted); }
+.cat .il { color: var(--il); min-width: 1.6em; text-align: left; }
+.hint { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
+
+.illist { max-height: 420px; overflow-y: auto; margin: 0 -6px; padding: 0 6px; display: grid; gap: 1px; }
+.ilrow {
+  font: inherit; color: var(--text); background: transparent; border: 0; cursor: pointer; text-align: right;
+  display: grid; grid-template-columns: 1.8em minmax(0,1fr) auto; gap: 8px; align-items: baseline; padding: 5px 6px; border-radius: 6px; font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.ilrow:hover, .ilrow.on { background: rgba(110,168,255,.12); }
+.ilrow .r { color: var(--muted); font-size: 12px; }
+.ilrow .nm { overflow-wrap: anywhere; }
+.ilrow .nm small { display: block; color: var(--muted); font-size: 11px; }
+.ilrow .f { color: var(--il); }
+
+.search { position: relative; }
+.search input, .sel {
+  width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; color: var(--text);
+  background: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
+}
+.search input:focus-visible, .sel:focus-visible { outline: 2px solid var(--il); outline-offset: 1px; }
+.results {
+  position: absolute; inset-inline: 0; top: calc(100% + 4px); z-index: 5; display: grid;
+  background: var(--ink-2); border: 1px solid var(--line); border-radius: 8px; padding: 4px;
+  box-shadow: 0 12px 30px rgba(0,0,0,.5); max-height: 320px; overflow-y: auto;
+}
+.res {
+  font: inherit; font-size: 13px; color: var(--text); background: transparent; border: 0; text-align: right; cursor: pointer;
+  display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; padding: 6px 8px; border-radius: 6px; font-variant-numeric: tabular-nums;
+}
+.res:hover, .res:focus-visible { background: rgba(190,70,255,.15); outline: none; }
+.res small { display: block; color: var(--muted); font-size: 11px; }
+.res .f { color: var(--muted); }
+.res-empty { color: var(--muted); font-size: 13px; padding: 6px 8px; }
+.lbl { display: block; color: var(--muted); font-size: 12px; margin: 12px 0 6px; }
+.rings { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.rings th { color: var(--muted); font-weight: 500; font-size: 12px; text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.rings td { padding: 5px 6px; border-bottom: 1px solid var(--line); }
+.rings td:nth-child(2) { color: var(--text); }
+.rings td:nth-child(3) { color: var(--il); }
+details.about { color: var(--muted); font-size: 13px; max-width: 80ch; }
+details.about summary { cursor: pointer; color: var(--text); }
+details.about ul { padding-inline-start: 1.2em; margin: 8px 0 0; }
+</style>
+</head>
+<body>
+
+<div class="wrap" dir="rtl" lang="he">
+  <header>
+    <h1>מעגלי השפעה</h1>
+    <p>כל נקודה היא חשבון אינסטגרם. ככל שיש לו יותר עוקבים, הוא קרוב יותר למרכז. העיגול מחולק לגזרות לפי קטגוריה, והטבעות מסמנות את מעגלי ההשפעה: 100 מיליון, 10 מיליון, מיליון וכן הלאה. החשבונות של המדינה שבחרת בכחול, 20 הגדולים בעולם בזהב.</p>
+    <div class="stats" id="stats">
+      <div class="il"><b id="st-il-n">—</b><span id="st-c-label">חשבונות מישראל</span></div>
+      <div class="il"><b id="st-il-f">—</b><span>עוקבים לכולם יחד</span></div>
+      <div class="il"><b id="st-il-share">—</b><span>מכלל העוקבים בעולם</span></div>
+      <div class="top"><b id="st-top-f">—</b><span>עוקבים ל־20 הגדולים</span></div>
+      <div><b id="st-all">—</b><span>חשבונות בעולם בסך הכול</span></div>
+    </div>
+  </header>
+
+  <section class="controls" aria-label="אפשרויות תצוגה">
+    <div class="bar">
+      <div class="search">
+        <input id="q" type="search" placeholder="חפש חשבון לפי שם או ‎@משתמש" autocomplete="off" aria-label="חיפוש חשבון">
+        <div class="results" id="results" hidden></div>
+      </div>
+      <select id="country" class="sel" aria-label="מדינה להדגשה"></select>
+      <button type="button" class="tg" id="motion" aria-pressed="true"><i style="background:var(--text)"></i>תנועה ואדוות</button>
+    </div>
+    <div class="bar">
+        <div class="toggles" id="scope" role="group" aria-label="מה להציג">
+          <button type="button" class="tg" data-scope="world" aria-pressed="false"><i style="background:var(--top)"></i>בעולם</button>
+          <button type="button" class="tg" data-scope="il" aria-pressed="false"><i style="background:var(--il)"></i>ב<span class="cn">ישראל</span></button>
+          <button type="button" class="tg" data-scope="both" aria-pressed="true"><i style="background:linear-gradient(90deg, var(--il) 50%, var(--top) 50%)"></i><span class="cn">ישראל</span> ובעולם</button>
+        </div>
+        <span class="sep" aria-hidden="true"></span>
+        <div class="toggles" id="topn" role="group" aria-label="כמה חשבונות">
+          <button type="button" class="tg" data-n="20" aria-pressed="false">טופ 20</button>
+          <button type="button" class="tg" data-n="100" aria-pressed="false">טופ 100</button>
+          <button type="button" class="tg" data-n="1000" aria-pressed="true">טופ 1,000</button>
+          <button type="button" class="tg" data-n="5000" aria-pressed="false">טופ 5,000</button>
+          <button type="button" class="tg" data-n="0" aria-pressed="false">הכול</button>
+        </div>
+    </div>
+    <p class="hint center" id="shown">—</p>
+  </section>
+
+  <div class="stage">
+    <div id="canvas-host" role="img" aria-label="מפה מעגלית של חשבונות אינסטגרם לפי קטגוריה ומספר עוקבים">
+      <div class="status" id="status">טוען נתונים…</div>
+      <div class="tip" id="tip" hidden></div>
+    </div>
+  </div>
+
+  <div class="drawers">
+    <details class="panel drawer" id="d-cats">
+      <summary>קטגוריות</summary>
+      <div class="cats" id="cats"></div>
+      <p class="hint">לחיצה על קטגוריה מדגישה את הגזרה שלה. המספר הכחול הוא כמה חשבונות מהמדינה שבחרת יש בה.</p>
+    </details>
+    <details class="panel drawer" id="d-rings">
+      <summary>מעגלי השפעה</summary>
+      <table class="rings">
+        <thead><tr><th>לפחות</th><th>בעולם</th><th class="cn">ישראל</th></tr></thead>
+        <tbody id="rings"></tbody>
+      </table>
+      <p class="hint">כמה חשבונות נמצאים בתוך כל טבעת במפה.</p>
+    </details>
+    <details class="panel drawer" id="d-list">
+      <summary id="list-title">67 חשבונות מישראל</summary>
+      <div class="illist" id="illist"></div>
+    </details>
+  </div>
+
+  <details class="about">
+    <summary>על הנתונים</summary>
+    <ul>
+      <li>המקור: קובץ <span dir="ltr">latest.csv</span>, תמונת המצב האחרונה של כל חשבון (סוף ספטמבר עד 31 באוקטובר 2026).</li>
+      <li>חשבון "ממדינה" הוא חשבון שזו המדינה הראשית שלו בקובץ. חשבונות שמציינים אותה רק כמדינה נוספת לא נספרים. למשל, עוד 10 חשבונות מציינים את ישראל רק כמדינה נוספת.</li>
+      <li>במצב "ישראל ובעולם" מוצגים כל החשבונות של המדינה אם יש לה עד 400. במדינות גדולות יותר חל עליהן גם בורר הכמות.</li>
+      <li>המרחק מהמרכז נקבע בסולם לוגריתמי לפי מספר העוקבים. חשבונות עם פחות מ־1,000 עוקבים מופיעים על השפה החיצונית.</li>
+      <li>רוחב כל גזרה תלוי במספר החשבונות בקטגוריה. המיקום בתוך הגזרה קבוע לכל חשבון אבל לא אומר דבר.</li>
+    </ul>
+  </details>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
+<script src="data.js"></script>
+<script>
+(function () {
+  var CAT_HE = ['מוזיקה', 'קולנוע וטלוויזיה', 'ספורט', 'מותגים וחברות', 'אופנה ויופי', 'אישי ציבור', 'מדיה', 'יוצרי תוכן', 'אחר'];
+  var CAT_COL = ['#c77dff', '#ff7aa2', '#4fd1a5', '#7aa7c7', '#ff9f6b', '#e6d36a', '#5fc3e4', '#b4e06b', '#9aa0b8'];
+  var MAXF = 7e8, MINF = 1e3;
+  var RINGS = [{v: 1e8, t: '100M'}, {v: 1e7, t: '10M'}, {v: 1e6, t: '1M'}, {v: 1e5, t: '100K'}, {v: 1e4, t: '10K'}];
+  var labelSet = [], ringCounts = [], worldTotal = 0;
+  var BIG_COUNTRY = 400;
+
+  var state = {scope: 'both', n: 1000, cat: -1, hover: null, listHover: null, pinned: null, country: 'IL'};
+  function lim() { return state.n || Infinity; }
+  function showWorld(o) { return state.scope !== 'il' && o.rank <= lim(); }
+  function showTop(o) { return state.scope !== 'il' && o.top && o.rank <= lim(); }
+  function showIL(o) {
+    if (!o.il) return false;
+    if (state.scope === 'both') return ilAcc.length <= BIG_COUNTRY || o.ilRank <= lim();
+    return state.scope === 'il' && o.ilRank <= lim();
+  }
+  var data = null, cats = [], sectors = [], acc = [], ilAcc = [], topAcc = [];
+  var host = document.getElementById('canvas-host'), tip = document.getElementById('tip'), statusEl = document.getElementById('status');
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  state.motion = true; // motion is on for everyone; the button turns it off
+  var CAT_RGB = CAT_COL.map(function (h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; });
+  (function () {
+    var mb = document.getElementById('motion');
+    mb.setAttribute('aria-pressed', String(state.motion));
+    mb.onclick = function () {
+      state.motion = !state.motion; mb.setAttribute('aria-pressed', String(state.motion));
+      if (!P) return;
+      if (state.motion) P.loop(); else { P.noLoop(); P.redraw(); }
+    };
+  })();
+
+  function short(n) {
+    var a = Math.abs(n);
+    function f(v, u) { var t = v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2); if (t.indexOf('.') >= 0) t = t.replace(/0+$/, '').replace(/\.$/, ''); return t + u; }
+    if (a >= 1e9) return f(a / 1e9, 'B'); if (a >= 1e6) return f(a / 1e6, 'M'); if (a >= 1e3) return f(a / 1e3, 'K'); return String(Math.round(a));
+  }
+  var intf = new Intl.NumberFormat('en-US');
+  function country(code) { if (!code) return 'לא ידוע'; try { return new Intl.DisplayNames(['he'], {type: 'region'}).of(code) || code; } catch (e) { return code; } }
+  function hash(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 100000) / 100000; }
+  function radiusNorm(f) {
+    var t = Math.log(MAXF / Math.max(MINF, Math.min(MAXF, f))) / Math.log(MAXF / MINF);
+    return 0.06 + 0.94 * Math.pow(t, 0.6);
+  }
+
+  function fail(msg) {
+    var s = document.getElementById('status');
+    if (!s) { s = document.createElement('div'); s.className = 'status'; s.id = 'status'; host.appendChild(s); }
+    s.textContent = 'המפה לא נטענה: ' + msg;
+  }
+  window.addEventListener('error', function (e) { fail(e.message || 'שגיאה לא ידועה'); });
+  if (typeof p5 === 'undefined') { fail('ספריית p5.js לא נטענה.'); return; }
+
+  function init(json) {
+    data = json; cats = json.categories;
+    var counts = cats.map(function () { return 0; });
+    var total = 0, topTotal = 0;
+    acc = json.accounts.map(function (a) {
+      var o = {u: a[0], name: a[1] || a[0], f: a[2], rank: a[3], c: a[4], country: a[5], type: a[6]};
+      o.top = o.rank <= 20;
+      counts[o.c]++; total += o.f;
+      if (o.top) topTotal += o.f;
+      return o;
+    });
+    worldTotal = total;
+    // sectors sized by sqrt(count) so small categories stay readable
+    var weights = counts.map(function (n) { return Math.sqrt(n); }), wsum = weights.reduce(function (a, b) { return a + b; }, 0);
+    var gap = 0.025, a0 = -Math.PI / 2 + 0.16, span = Math.PI * 2 - 0.32 - gap * cats.length;
+    sectors = weights.map(function (w, i) { var s = {start: a0, end: a0 + span * w / wsum, i: i}; a0 = s.end + gap; return s; });
+    acc.forEach(function (o) {
+      var s = sectors[o.c], pad = Math.min(0.02, (s.end - s.start) * 0.08);
+      o.a = s.start + pad + hash(o.u) * (s.end - s.start - 2 * pad);
+      o.r = radiusNorm(o.f);
+      o.h = hash(o.u + '#ripple');
+    });
+    topAcc = acc.filter(function (o) { return o.top; });
+
+    document.getElementById('st-top-f').textContent = short(topTotal) + ' (' + Math.round(topTotal / total * 100) + '%)';
+    document.getElementById('st-all').textContent = intf.format(acc.length);
+
+    buildCats(counts);
+    buildCountrySelect();
+    setCountry(state.country);
+    statusEl.remove();
+    startSketch();
+  }
+
+  // everything that depends on the highlighted country
+  function setCountry(code) {
+    state.country = code;
+    var name = country(code), ilCounts = cats.map(function () { return 0; }), ilTotal = 0;
+    ilAcc = [];
+    acc.forEach(function (o) {
+      o.il = o.country === code;
+      if (o.il) { ilAcc.push(o); ilCounts[o.c]++; ilTotal += o.f; }
+    });
+    ilAcc.forEach(function (o, k) { o.ilRank = k + 1; });
+    labelSet = ilAcc.slice(0, 3).map(function (o) { return o.u; });
+    document.querySelectorAll('.cn').forEach(function (el) { el.textContent = name; });
+    document.getElementById('st-il-n').textContent = intf.format(ilAcc.length);
+    document.getElementById('st-c-label').textContent = 'חשבונות מ' + name;
+    document.getElementById('st-il-f').textContent = short(ilTotal);
+    document.getElementById('st-il-share').textContent = (ilTotal / worldTotal * 100).toFixed(2) + '%';
+    document.getElementById('list-title').textContent = intf.format(ilAcc.length) + ' חשבונות מ' + name;
+    document.querySelectorAll('#cats .cat .il').forEach(function (el, i) { el.textContent = ilCounts[i] || '0'; });
+    state.hover = null; state.pinned = null; hideTip();
+    buildList(); buildRings(); updateShown();
+  }
+
+  function buildCountrySelect() {
+    var sel = document.getElementById('country'), m = new Map();
+    acc.forEach(function (o) { if (o.country) m.set(o.country, (m.get(o.country) || 0) + 1); });
+    var list = Array.from(m).sort(function (a, b) { return b[1] - a[1]; });
+    sel.replaceChildren.apply(sel, list.map(function (e) { return new Option(country(e[0]) + ' (' + intf.format(e[1]) + ')', e[0]); }));
+    sel.value = state.country;
+    sel.onchange = function () { setCountry(sel.value); redraw(); };
+  }
+
+  function buildRings() {
+    ringCounts = RINGS.map(function (r) {
+      var w = 0, c = 0;
+      acc.forEach(function (o) { if (o.f >= r.v) { w++; if (o.il) c++; } });
+      return {w: w, c: c};
+    });
+    var tb = document.getElementById('rings'); tb.replaceChildren();
+    RINGS.forEach(function (r, i) {
+      var tr = document.createElement('tr');
+      [r.t, intf.format(ringCounts[i].w), intf.format(ringCounts[i].c)].forEach(function (v) { var td = document.createElement('td'); td.textContent = v; tr.appendChild(td); });
+      tb.appendChild(tr);
+    });
+  }
+
+  function pick(o) {
+    var res = document.getElementById('results'); res.hidden = true;
+    document.getElementById('q').value = o.name;
+    state.pinned = o; state.hover = null;
+    if (P) P.redraw();
+    host.scrollIntoView({block: 'center', behavior: reduce ? 'auto' : 'smooth'});
+    showTip(o, true);
+  }
+  (function () {
+    var q = document.getElementById('q'), res = document.getElementById('results'), matches = [];
+    function search() {
+      var s = q.value.trim().toLowerCase().replace(/^@/, '');
+      res.replaceChildren(); matches = [];
+      if (s.length < 2) { res.hidden = true; return; }
+      for (var i = 0; i < acc.length && matches.length < 8; i++) {
+        var o = acc[i];
+        if (o.u.toLowerCase().indexOf(s) >= 0 || o.name.toLowerCase().indexOf(s) >= 0) matches.push(o);
+      }
+      if (!matches.length) { var e = document.createElement('div'); e.className = 'res-empty'; e.textContent = 'לא נמצא חשבון בשם הזה.'; res.appendChild(e); }
+      matches.forEach(function (o) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'res';
+        var nm = document.createElement('span'); nm.textContent = o.name;
+        var sm = document.createElement('small'); sm.textContent = '@' + o.u + ' · ' + country(o.country) + ' · מקום ' + intf.format(o.rank); nm.appendChild(sm);
+        var f = document.createElement('span'); f.className = 'f'; f.textContent = short(o.f);
+        b.append(nm, f); b.onclick = function () { pick(o); };
+        res.appendChild(b);
+      });
+      res.hidden = false;
+    }
+    q.addEventListener('input', search);
+    q.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && matches.length) { e.preventDefault(); pick(matches[0]); }
+      if (e.key === 'Escape') res.hidden = true;
+    });
+    document.addEventListener('click', function (e) { if (!res.contains(e.target) && e.target !== q) res.hidden = true; });
+  })();
+
+  function buildCats(counts) {
+    var box = document.getElementById('cats');
+    cats.forEach(function (c, i) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'cat'; b.setAttribute('aria-pressed', 'false');
+      var sw = document.createElement('i'); sw.style.background = CAT_COL[i];
+      var nm = document.createElement('span'); nm.textContent = CAT_HE[i];
+      var w = document.createElement('span'); w.className = 'w'; w.textContent = intf.format(counts[i]);
+      var il = document.createElement('span'); il.className = 'il'; il.textContent = '0';
+      b.append(sw, nm, w, il);
+      b.onclick = function () {
+        state.cat = state.cat === i ? -1 : i;
+        box.querySelectorAll('.cat').forEach(function (x, j) { x.setAttribute('aria-pressed', String(j === state.cat)); });
+        redraw();
+      };
+      box.appendChild(b);
+    });
+  }
+
+  function buildList() {
+    var box = document.getElementById('illist');
+    box.replaceChildren();
+    ilAcc.forEach(function (o, k) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'ilrow';
+      var r = document.createElement('span'); r.className = 'r'; r.textContent = k + 1;
+      var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = o.name;
+      var sm = document.createElement('small'); sm.textContent = CAT_HE[o.c] + ' · מקום ' + intf.format(o.rank) + ' בעולם'; nm.appendChild(sm);
+      var f = document.createElement('span'); f.className = 'f'; f.textContent = short(o.f);
+      b.append(r, nm, f);
+      function on() { state.listHover = o; if (P) P.redraw(); showTip(o, state.pinned === o); }
+      function off() { state.listHover = null; if (P) P.redraw(); if (state.pinned) showTip(state.pinned, true); else hideTip(); }
+      b.addEventListener('click', function () { state.pinned = o; showTip(o, true); if (P) P.redraw(); });
+      b.addEventListener('mouseenter', on); b.addEventListener('focus', on);
+      b.addEventListener('mouseleave', off); b.addEventListener('blur', off);
+      box.appendChild(b);
+    });
+  }
+
+  function updateShown() {
+    var el = document.getElementById('shown'); if (!el || !acc.length) return;
+    var w = acc.filter(showWorld).length, i = ilAcc.filter(showIL).length;
+    var parts = [];
+    if (state.scope !== 'il') parts.push(intf.format(w) + ' חשבונות מהעולם');
+    if (state.scope !== 'world') parts.push(intf.format(i) + ' חשבונות מ' + country(state.country) + (state.scope === 'both' && i === ilAcc.length ? ' (כולם, כדי לראות איפה הם ביחס לעולם)' : ''));
+    el.textContent = 'מוצגים כרגע: ' + parts.join(' ו־') + '.';
+  }
+  function bindGroup(id, attr, apply) {
+    var box = document.getElementById(id);
+    box.querySelectorAll('button').forEach(function (b) {
+      b.onclick = function () {
+        apply(b.getAttribute(attr));
+        box.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+        state.hover = null; state.pinned = null; hideTip(); updateShown(); redraw();
+      };
+    });
+  }
+  bindGroup('scope', 'data-scope', function (v) { state.scope = v; });
+  bindGroup('topn', 'data-n', function (v) { state.n = Number(v); });
+
+  var P = null, size = 600, cx = 300, cy = 300, R = 260, bg = null, wl = null, prog = 0, fadeStart = -1e9;
+
+  function buildWorld() {
+    if (!P) return;
+    if (!wl || wl.width !== size) { wl = P.createGraphics(size, size); wl.pixelDensity(P.pixelDensity()); }
+    wl.clear(); drawWorld(wl, 1);
+  }
+
+  // one expanding ring per period; bigger accounts send wider, slower ripples
+  function ripple(p, q, o, rgb, a0, rings, t, scale) {
+    var k0 = Math.sqrt(o.f / 7e8);
+    var maxR = Math.max(9, size / 70) * (1.3 + 8 * k0) * (scale || 1);
+    var period = (2300 + 2800 * k0) * 2.6;
+    var ph = (t / period + o.h) % 1;
+    p.noFill(); p.strokeWeight(1);
+    for (var k = 0; k < rings; k++) {
+      var s = (ph + k / rings) % 1;
+      p.stroke(rgb[0], rgb[1], rgb[2], a0 * (1 - s) * (1 - s));
+      p.circle(q.x, q.y, maxR * s * 2);
+    }
+  }
+
+  function drawWorldRipples(p, t) {
+    if (state.scope === 'il' || lim() > 1000) return;
+    var n = lim();
+    for (var i = 0; i < acc.length; i++) {
+      var o = acc[i];
+      if (o.rank > n) break;
+      if (showIL(o) || showTop(o) || (state.cat >= 0 && o.c !== state.cat)) continue;
+      ripple(p, pos(o), o, CAT_RGB[o.c], n <= 100 ? 90 : 45, 1, t);
+    }
+  }
+
+  // neon-purple waves from the center: bright and thick near the middle, fading as they travel out
+  function drawCenterWave(p, t) {
+    var W = 13000, waves = 2, ctx = p.drawingContext;
+    p.noFill();
+    ctx.shadowColor = 'rgba(190, 70, 255, 0.9)';
+    for (var k = 0; k < waves; k++) {
+      var s = ((t / W) + k / waves) % 1;
+      var a = 235 * Math.pow(1 - s, 1.8);
+      ctx.shadowBlur = 18 * (1 - s);
+      p.strokeWeight(3.2 * (1 - s) + 0.6);
+      p.stroke(190, 70, 255, a);
+      p.circle(cx, cy, R * s * 2);
+    }
+    ctx.shadowBlur = 0;
+    var g = 0.5 + 0.5 * Math.sin(t / 2400);
+    p.noStroke(); p.fill(190, 70, 255, 40 + 40 * g); p.circle(cx, cy, R * (0.1 + 0.02 * g));
+  }
+  // lens rim around the map: a gradient ring plus a dashed ring, both turning slowly (one turn ≈ 40 s)
+  function drawLens(p, t) {
+    var ctx = p.drawingContext, rr = R + size * 0.072, a = (t / 40000) * Math.PI * 2;
+    var grad = ctx.createLinearGradient(cx - Math.cos(a) * rr, cy - Math.sin(a) * rr, cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+    grad.addColorStop(0, '#6a3cff'); grad.addColorStop(0.5, '#be46ff'); grad.addColorStop(1, '#ff5fa8');
+    ctx.save();
+    ctx.strokeStyle = grad; ctx.shadowColor = 'rgba(190, 70, 255, 0.4)'; ctx.shadowBlur = 10;
+    ctx.globalAlpha = 0.45; ctx.lineWidth = Math.max(2, size * 0.008);
+    ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = 0.35; ctx.lineWidth = Math.max(1, size * 0.003); ctx.shadowBlur = 0;
+    ctx.translate(cx, cy); ctx.rotate(a);
+    ctx.setLineDash([size * 0.06, size * 0.035]);
+    ctx.beginPath(); ctx.arc(0, 0, rr + size * 0.012, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+  function redraw() { if (P) P.redraw(); }
+  function pos(o, p) { var rr = R * o.r * (p == null ? 1 : p); return {x: cx + Math.cos(o.a) * rr, y: cy + Math.sin(o.a) * rr}; }
+
+  function startSketch() {
+    new p5(function (p) {
+      P = p;
+      p.setup = function () {
+        measure();
+        p.createCanvas(size, size).parent(host);
+        p.textFont('Heebo');
+        buildBg(); buildWorld();
+        p.frameRate(45);
+      };
+      p.windowResized = function () { var old = size; measure(); if (size !== old) { p.resizeCanvas(size, size); buildBg(); buildWorld(); p.redraw(); } };
+      p.draw = function () {
+        if (prog < 1) { prog = Math.min(1, prog + 0.022); if (prog >= 1 && !state.motion) p.noLoop(); }
+        var e = 1 - Math.pow(1 - prog, 3), t = p.millis(), live = state.motion && prog >= 1;
+        p.clear(); p.image(bg, 0, 0, size, size);
+        drawLens(p, t);
+        if (live) drawCenterWave(p, t);
+        if (prog < 1) drawWorld(p, e);
+        else {
+          var fa = Math.min(1, (t - fadeStart) / 450);
+          if (fa < 1) { p.tint(255, 255 * fa); p.image(wl, 0, 0, size, size); p.noTint(); }
+          else p.image(wl, 0, 0, size, size);
+        }
+        drawSet(p, topAcc.filter(showTop), e, 'top');
+        drawSet(p, ilAcc.filter(showIL), e, 'il');
+        var h = state.listHover || state.hover || state.pinned;
+        if (h && prog >= 1) {
+          var q = pos(h);
+          if (live) ripple(p, q, h, [255, 143, 208], 200, 2, t, 0.6);
+          p.noFill(); p.stroke(255); p.strokeWeight(1.5); p.circle(q.x, q.y, 16);
+          p.stroke(255, 255, 255, 60); p.line(cx, cy, q.x, q.y);
+        }
+      };
+      p.mouseMoved = function () {
+        if (prog < 1) return;
+        var mx = p.mouseX, my = p.mouseY;
+        if (mx < 0 || my < 0 || mx > size || my > size) { if (state.hover) { state.hover = null; hideTip(); p.redraw(); } return; }
+        var best = null, bd = 64;
+        function scan(list) { list.forEach(function (o) { if (state.cat >= 0 && o.c !== state.cat) return; var q = pos(o), d = (q.x - mx) * (q.x - mx) + (q.y - my) * (q.y - my); if (d < bd) { bd = d; best = o; } }); }
+        scan(ilAcc.filter(showIL));
+        scan(topAcc.filter(showTop));
+        if (!best) { bd = lim() <= 1000 ? 49 : 25; scan(acc.filter(showWorld)); }
+        if (best !== state.hover) {
+          state.hover = best;
+          if (best) showTip(best, best === state.pinned);
+          else if (state.pinned) showTip(state.pinned, true);
+          else hideTip();
+          p.redraw();
+        }
+      };
+      p.mouseClicked = function (ev) {
+        if (ev && ev.target && tip.contains(ev.target)) return;
+        var mx = p.mouseX, my = p.mouseY;
+        if (mx < 0 || my < 0 || mx > size || my > size) return;
+        if (state.hover) { state.pinned = state.hover; showTip(state.pinned, true); }
+        else if (state.pinned) { state.pinned = null; hideTip(); }
+        p.redraw();
+      };
+    });
+  }
+
+  function measure() {
+    var w = host.clientWidth || 600;
+    size = Math.max(280, Math.min(w, 880));
+    host.style.height = size + 'px';
+    cx = size / 2; cy = size / 2; R = size * 0.405;
+  }
+
+  function buildBg() {
+    bg = P.createGraphics(size, size);
+    var g = bg; g.pixelDensity(P.pixelDensity()); g.clear();
+    g.textFont('Heebo');
+    // the lens rim is drawn every frame (drawLens) so it can turn slowly
+    // sector wedges
+    sectors.forEach(function (s, i) {
+      var c = P.color(CAT_COL[i]);
+      c.setAlpha(state.cat === -1 ? 16 : (state.cat === i ? 40 : 6));
+      g.noStroke(); g.fill(c);
+      g.arc(cx, cy, R * 2, R * 2, s.start, s.end, P.PIE);
+      // sector label on the rim
+      var mid = (s.start + s.end) / 2, lr = R + Math.max(16, size * 0.035);
+      var lc = P.color(CAT_COL[i]); lc.setAlpha(state.cat === -1 || state.cat === i ? 255 : 90);
+      g.fill(lc); g.noStroke(); g.textAlign(P.CENTER, P.CENTER); g.textSize(Math.max(10, size * 0.017)); g.textStyle(P.BOLD);
+      g.push(); g.translate(cx + Math.cos(mid) * lr, cy + Math.sin(mid) * lr);
+      var rot = mid + Math.PI / 2; if (Math.sin(mid) > 0) rot += Math.PI;
+      g.rotate(rot); g.text(CAT_HE[i], 0, 0); g.pop();
+    });
+    // influence rings
+    g.noFill();
+    RINGS.forEach(function (ring, idx) {
+      var rr = R * radiusNorm(ring.v);
+      g.stroke(160, 175, 230, 55); g.strokeWeight(1);
+      g.drawingContext.setLineDash([3, 5]); g.circle(cx, cy, rr * 2); g.drawingContext.setLineDash([]);
+      // ring label: threshold · world count · highlighted-country count (blue)
+      var rc = ringCounts[idx] || {w: 0, c: 0}, fs = Math.max(9, size * 0.014);
+      g.textSize(fs); g.textStyle(P.NORMAL); g.drawingContext.direction = 'ltr';
+      var s1 = ring.t + ' · ' + intf.format(rc.w) + ' · ', s2 = intf.format(rc.c);
+      var w1 = g.textWidth(s1), w2 = g.textWidth(s2), x0 = cx - (w1 + w2) / 2, y = cy - rr;
+      g.noStroke(); g.fill(12, 17, 36, 215); g.rect(x0 - 6, y - fs * 0.8, w1 + w2 + 12, fs * 1.6, fs * 0.8);
+      g.textAlign(P.LEFT, P.CENTER);
+      g.fill(160, 168, 200); g.text(s1, x0, y);
+      g.fill(110, 168, 255); g.text(s2, x0 + w1, y);
+      g.noFill();
+    });
+    g.stroke(160, 175, 230, 90); g.circle(cx, cy, R * 2);
+  }
+
+  function drawWorld(p, e) {
+    if (state.scope === 'il') return;
+    p.noStroke();
+    var n = lim();
+    var dot = n <= 100 ? Math.max(5, size / 110) : n <= 1000 ? Math.max(3, size / 220) : Math.max(1.6, size / 360);
+    var alpha = n <= 1000 ? 210 : 120;
+    for (var i = 0; i < acc.length; i++) {
+      var o = acc[i];
+      if (o.rank > n) break;
+      if (showIL(o) || showTop(o)) continue;
+      var dim = state.cat >= 0 && o.c !== state.cat;
+      var c = p.color(CAT_COL[o.c]); c.setAlpha(dim ? 18 : alpha);
+      p.fill(c);
+      var q = pos(o, e); p.circle(q.x, q.y, dot);
+    }
+  }
+
+  function drawSet(p, list, e, kind) {
+    var base = Math.max(4, size / 120), t = p.millis(), live = state.motion && e >= 1;
+    var rgb = kind === 'il' ? [110, 168, 255] : [243, 184, 96];
+    list.forEach(function (o) {
+      var dim = state.cat >= 0 && o.c !== state.cat;
+      var q = pos(o, e);
+      var d = base + (kind === 'top' ? Math.sqrt(o.f / 7e8) * base * 0.7 : Math.sqrt(o.f / 1.1e8) * base * 1.3);
+      if (live && !dim) ripple(p, q, o, [255, 143, 208], 75, 1, t, 0.4);
+      if (live) d *= 1 + 0.08 * Math.sin(t / 1900 + o.h * 6.283);
+      if (kind === 'il') {
+        p.noStroke(); p.fill(110, 168, 255, dim ? 25 : 70); p.circle(q.x, q.y, d * 2.2);
+        p.fill(dim ? p.color(255, 255, 255, 70) : 255); p.stroke(110, 168, 255, dim ? 60 : 255); p.strokeWeight(1.5); p.circle(q.x, q.y, d);
+      } else {
+        p.noStroke(); p.fill(243, 184, 96, dim ? 25 : 60); p.circle(q.x, q.y, d * 2);
+        p.fill(243, 184, 96, dim ? 70 : 255); p.circle(q.x, q.y, d);
+      }
+      if (e >= 1 && !dim) {
+        var label = null;
+        if (kind === 'il' && labelSet.indexOf(o.u) >= 0) label = o.name;
+        if (kind === 'top' && size >= 520) label = String(o.rank);
+        if (label) {
+          p.noStroke(); p.textSize(kind === 'top' ? Math.max(9, size * 0.013) : Math.max(10, size * 0.016)); p.textStyle(kind === 'top' ? p.BOLD : p.NORMAL);
+          p.fill(kind === 'top' ? p.color(243, 184, 96) : p.color(232, 235, 247));
+          var right = Math.cos(o.a) >= 0;
+          p.textAlign(right ? p.LEFT : p.RIGHT, p.CENTER);
+          p.text(label, q.x + (right ? d * 0.8 + 3 : -d * 0.8 - 3), q.y);
+        }
+      }
+    });
+  }
+
+  function showTip(o, pinned) {
+    var q = pos(o);
+    tip.replaceChildren();
+    var n = document.createElement('div'); n.className = 'n'; n.textContent = o.name;
+    var u = document.createElement('div'); u.className = 'u'; u.textContent = '@' + o.u;
+    function row(k, v) { var d = document.createElement('div'); d.className = 'row'; var a = document.createElement('span'); a.textContent = k; var b = document.createElement('span'); b.textContent = v; d.append(a, b); return d; }
+    tip.append(n, u, row('עוקבים', intf.format(o.f)), row('מקום בעולם', intf.format(o.rank)), row('קטגוריה', CAT_HE[o.c]), row('מדינה', country(o.country)));
+    if (o.il || o.top) { var fl = document.createElement('span'); fl.className = 'flag'; fl.style.color = o.il ? 'var(--il)' : 'var(--top)'; fl.textContent = o.il ? country(o.country) : 'Top 20 בעולם'; tip.appendChild(fl); }
+    if (pinned) {
+      var a = document.createElement('a'); a.className = 'go';
+      a.href = 'https://www.instagram.com/' + encodeURIComponent(o.u) + '/';
+      a.target = '_blank'; a.rel = 'noopener noreferrer';
+      a.textContent = 'לפרופיל באינסטגרם ↗';
+      var x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.setAttribute('aria-label', 'סגור'); x.textContent = '×';
+      x.onclick = function () { state.pinned = null; hideTip(); if (P) P.redraw(); };
+      tip.append(a, x);
+    } else {
+      var hn = document.createElement('div'); hn.className = 'hint2'; hn.textContent = 'לחיצה פותחת קישור לפרופיל';
+      tip.appendChild(hn);
+    }
+    tip.classList.toggle('pinned', !!pinned);
+    tip.hidden = false;
+    var tw = tip.offsetWidth, th = tip.offsetHeight;
+    var left = q.x + 14; if (left + tw > host.clientWidth) left = q.x - tw - 14;
+    var top = q.y - th / 2; top = Math.max(0, Math.min(top, size - th));
+    tip.style.left = Math.max(0, left) + 'px'; tip.style.top = top + 'px';
+  }
+  function hideTip() { tip.hidden = true; tip.classList.remove('pinned'); }
+
+  // background wedges depend on the focused category
+  var _redraw = redraw;
+  redraw = function () { if (P && bg) { buildBg(); buildWorld(); fadeStart = state.motion ? P.millis() : -1e9; } _redraw(); };
+
+  try { init(window.IG_DATA); } catch (e) { fail(e && e.message ? e.message : String(e)); }
+})();
+</script>
+
+</body>
+</html>
