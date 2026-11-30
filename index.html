@@ -63,6 +63,13 @@ header p { margin: 6px auto 0; color: var(--muted); max-width: 64ch; }
 .stats span { color: var(--muted); font-size: 13px; }
 .stats .il b { color: var(--il); }
 .stats .top b { color: var(--top); }
+.mix { max-width: 560px; margin: 16px auto 0; display: grid; gap: 6px; }
+.mix-t { margin: 0 0 2px; color: var(--muted); font-size: 14px; text-wrap: balance; }
+.mix-t b { color: var(--text); font-weight: 500; }
+.mix-row { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: 10px; align-items: center; font-size: 12px; color: var(--muted); text-align: right; }
+.mix-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mix-bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--line); gap: 1px; }
+.mix-bar i { display: block; height: 100%; min-width: 2px; }
 
 .stage { position: relative; min-width: 0; }
 #canvas-host { width: 100%; max-width: 880px; min-height: 320px; margin-inline: auto; position: relative; }
@@ -184,6 +191,11 @@ details.about ul { padding-inline-start: 1.2em; margin: 8px 0 0; }
       <div class="top"><b id="st-top-f">—</b><span>עוקבים ל־20 הגדולים</span></div>
       <div><b id="st-all">—</b><span>חשבונות בעולם בסך הכול</span></div>
     </div>
+    <div class="mix" id="mix">
+      <p class="mix-t" id="mix-t">—</p>
+      <div class="mix-row"><span class="cn">ישראל</span><div class="mix-bar" id="mix-c" role="img"></div></div>
+      <div class="mix-row"><span>כל העולם</span><div class="mix-bar" id="mix-w" role="img"></div></div>
+    </div>
   </header>
 
   <section class="controls" aria-label="אפשרויות תצוגה">
@@ -256,7 +268,7 @@ details.about ul { padding-inline-start: 1.2em; margin: 8px 0 0; }
 <script src="data.js"></script>
 <script>
 (function () {
-  var CAT_HE = ['מוזיקה', 'קולנוע וטלוויזיה', 'ספורט', 'מותגים וחברות', 'אופנה ויופי', 'אישי ציבור', 'מדיה', 'יוצרי תוכן', 'אחר'];
+  var CAT_HE = ['מוזיקה', 'קולנוע וטלוויזיה', 'ספורט', 'מותגים וחברות', 'אופנה ויופי', 'אנשי ציבור', 'מדיה', 'יוצרי תוכן', 'אחר'];
   var CAT_COL = ['#c77dff', '#ff7aa2', '#4fd1a5', '#7aa7c7', '#ff9f6b', '#e6d36a', '#5fc3e4', '#b4e06b', '#9aa0b8'];
   var MAXF = 7e8, MINF = 1e3;
   var RINGS = [{v: 1e8, t: '100M'}, {v: 1e7, t: '10M'}, {v: 1e6, t: '1M'}, {v: 1e5, t: '100K'}, {v: 1e4, t: '10K'}];
@@ -335,6 +347,7 @@ details.about ul { padding-inline-start: 1.2em; margin: 8px 0 0; }
     document.getElementById('st-top-f').textContent = short(topTotal) + ' (' + Math.round(topTotal / total * 100) + '%)';
     document.getElementById('st-all').textContent = intf.format(acc.length);
 
+    worldCounts = counts;
     buildCats(counts);
     buildCountrySelect();
     setCountry(state.country);
@@ -361,7 +374,42 @@ details.about ul { padding-inline-start: 1.2em; margin: 8px 0 0; }
     document.getElementById('list-title').textContent = intf.format(ilAcc.length) + ' חשבונות מ' + name;
     document.querySelectorAll('#cats .cat .il').forEach(function (el, i) { el.textContent = ilCounts[i] || '0'; });
     state.hover = null; state.pinned = null; hideTip();
-    buildList(); buildRings(); updateShown();
+    buildList(); buildRings(); buildMix(name, ilCounts); updateShown();
+  }
+
+  // the country's category mix next to the world's, plus a one-line takeaway
+  var worldCounts = [];
+  function pct(n, d) { return d ? Math.round(n / d * 100) : 0; }
+  function fillBar(el, counts, label) {
+    var tot = counts.reduce(function (a, b) { return a + b; }, 0);
+    var order = counts.map(function (n, i) { return i; }).sort(function (a, b) { return counts[b] - counts[a]; });
+    el.replaceChildren();
+    order.forEach(function (i) {
+      if (!counts[i]) return;
+      var s = document.createElement('i');
+      s.style.flex = counts[i] + ' 1 0'; s.style.background = CAT_COL[i];
+      s.title = CAT_HE[i] + ': ' + pct(counts[i], tot) + '% (' + intf.format(counts[i]) + ')';
+      el.appendChild(s);
+    });
+    el.setAttribute('aria-label', label + ': ' + order.filter(function (i) { return counts[i]; }).slice(0, 3).map(function (i) { return CAT_HE[i] + ' ' + pct(counts[i], tot) + '%'; }).join(', '));
+  }
+  function buildMix(name, cCounts) {
+    var cTot = ilAcc.length, wTot = acc.length;
+    fillBar(document.getElementById('mix-c'), cCounts, name);
+    fillBar(document.getElementById('mix-w'), worldCounts, 'כל העולם');
+    var t = document.getElementById('mix-t'); t.replaceChildren();
+    if (!cTot) { t.textContent = 'אין חשבונות מהמדינה הזו.'; return; }
+    var top = 0; cCounts.forEach(function (n, i) { if (n > cCounts[top]) top = i; });
+    function b(s) { var e = document.createElement('b'); e.textContent = s; return e; }
+    t.append('ב' + name + ' הקטגוריה הגדולה היא ', b(CAT_HE[top]), ': ' + pct(cCounts[top], cTot) + '% מהחשבונות, לעומת ' + pct(worldCounts[top], wTot) + '% בעולם.');
+    // the category most over-represented vs the world (needs a few accounts to count)
+    var best = -1, lift = 0;
+    cCounts.forEach(function (n, i) {
+      if (i === top || i === 8 || n < 3) return; // skip the catch-all "other"
+      var l = (n / cTot) / (worldCounts[i] / wTot);
+      if (l > lift) { lift = l; best = i; }
+    });
+    if (best >= 0 && lift >= 2) t.append(' בולט במיוחד: ', b(CAT_HE[best]), ', פי ' + lift.toFixed(1) + ' מהממוצע העולמי.');
   }
 
   function buildCountrySelect() {
